@@ -144,8 +144,10 @@ To move to a newer upstream: review its changes, then `node scripts/pin-upstream
 content for a local trial.
 
 `.github/workflows/build.yml` builds the APK on Linux and runs the tests on every push and pull request.
-Pushes to `main` and version tags also build the macOS and Windows installers; download them from the
-run's **Artifacts**. It runs with read-only repository permissions and actions pinned to commits.
+Pushes to `main` and version tags also build the Windows installer; download it from the run's
+**Artifacts**. The macOS build is not run in CI (hosted macOS runners kept cancelling and turned every
+push red); build the `.dmg` locally on a Mac with `npm run dist:mac`. It runs with read-only repository
+permissions and actions pinned to commits.
 
 ### Releasing
 
