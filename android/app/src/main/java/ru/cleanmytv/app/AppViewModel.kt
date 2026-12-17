@@ -59,11 +59,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var tvSettings by mutableStateOf<TvSettingsState?>(null)
         private set
-    var homeLook by mutableStateOf<HomeLook?>(null)
+    var launcherView by mutableStateOf<LauncherView?>(null)
         private set
     var reportText by mutableStateOf<String?>(null)
         private set
-    private var lookEditor: HomeLookEditor? = null
+    private var theme: LauncherTheme? = null
 
     var update by mutableStateOf<UpdateInfo?>(null)
         private set
@@ -103,9 +103,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         launcher = null
         disabledState = null
         tvSettings = null
-        homeLook = null
+        launcherView = null
         reportText = null
-        lookEditor = null
+        theme = null
         selected = emptySet()
         portState = null
         viewModelScope.launch {
@@ -131,7 +131,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Screen.Clean -> if (plan == null) loadPlan()
             Screen.Launcher -> if (launcher == null) refreshLauncher()
             Screen.Disabled -> loadDisabled()
-            Screen.Appearance -> if (homeLook == null) loadHomeLook()
+            Screen.Appearance -> if (launcherView == null) loadLauncherView()
             Screen.TvSettings -> if (tvSettings == null) loadTvSettings()
             Screen.Report -> loadReport()
             Screen.Finish -> checkAdbPort()
@@ -519,18 +519,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- вид главного экрана (CleanMyTV Home) ----
+    // ---- вид главного экрана ----
 
-    private fun lookFor(client: TvClient): HomeLookEditor =
-        lookEditor ?: HomeLookEditor(client, getApplication()).also { lookEditor = it }
+    private fun themeFor(client: TvClient): LauncherTheme =
+        theme ?: LauncherTheme(client, getApplication()).also { theme = it }
 
-    fun loadHomeLook() {
+    fun loadLauncherView() {
         val client = tv ?: return
         busy = true
         error = null
         viewModelScope.launch {
             try {
-                homeLook = withContext(Dispatchers.IO) { lookFor(client).read() }
+                launcherView = withContext(Dispatchers.IO) { themeFor(client).read() }
             } catch (e: Throwable) {
                 error = friendly(e)
             } finally {
@@ -539,16 +539,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun saveHomeLook(view: HomeLook) {
+    fun saveLauncherView(view: LauncherView) {
         val client = tv ?: return
         busy = true
         error = null
         message = null
         viewModelScope.launch {
             try {
-                val editor = lookFor(client)
-                message = render(withContext(Dispatchers.IO) { editor.save(view) })
-                homeLook = withContext(Dispatchers.IO) { editor.read() }
+                val settings = themeFor(client)
+                message = render(withContext(Dispatchers.IO) { settings.save(view) })
+                launcherView = withContext(Dispatchers.IO) { settings.read() }
             } catch (e: Throwable) {
                 error = friendly(e)
             } finally {
@@ -564,9 +564,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         message = null
         viewModelScope.launch {
             try {
-                val editor = lookFor(client)
-                message = render(withContext(Dispatchers.IO) { editor.setWallpaper(uri) })
-                homeLook = withContext(Dispatchers.IO) { editor.read() }
+                val settings = themeFor(client)
+                message = render(withContext(Dispatchers.IO) { settings.setWallpaper(uri) })
+                launcherView = withContext(Dispatchers.IO) { settings.read() }
             } catch (e: Throwable) {
                 error = friendly(e)
             } finally {
@@ -582,9 +582,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         message = null
         viewModelScope.launch {
             try {
-                val editor = lookFor(client)
-                message = render(withContext(Dispatchers.IO) { editor.clearWallpaper() })
-                homeLook = withContext(Dispatchers.IO) { editor.read() }
+                val settings = themeFor(client)
+                message = render(withContext(Dispatchers.IO) { settings.clearWallpaper() })
+                launcherView = withContext(Dispatchers.IO) { settings.read() }
             } catch (e: Throwable) {
                 error = friendly(e)
             } finally {
@@ -593,16 +593,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun resetHomeLook() {
+    fun resetTheme() {
         val client = tv ?: return
         busy = true
         error = null
         message = null
         viewModelScope.launch {
             try {
-                val editor = lookFor(client)
-                message = render(withContext(Dispatchers.IO) { editor.reset() })
-                homeLook = withContext(Dispatchers.IO) { editor.read() }
+                val settings = themeFor(client)
+                message = render(withContext(Dispatchers.IO) { settings.reset() })
+                launcherView = withContext(Dispatchers.IO) { settings.read() }
             } catch (e: Throwable) {
                 error = friendly(e)
             } finally {
@@ -729,25 +729,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Убирает с TV лаунчер CleanYourTV, который ставили версии 0.1–0.4. */
-    fun removeOldLauncher() {
-        val client = tv ?: return
-        busy = true
-        error = null
-        message = null
-        viewModelScope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) { LauncherOps.removeOld(client) }
-                message = render(result)
-                launcher = withContext(Dispatchers.IO) { LauncherOps.status(client) }
-            } catch (e: Throwable) {
-                error = friendly(e)
-            } finally {
-                busy = false
-            }
-        }
-    }
-
     // ---- обновления и экспорт ----
 
     fun checkUpdates() {
@@ -845,13 +826,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val client = tv
         tv = null
         debloat = null
-        lookEditor = null
+        theme = null
         probe = null
         plan = null
         launcher = null
         disabledState = null
         tvSettings = null
-        homeLook = null
+        launcherView = null
         reportText = null
         selected = emptySet()
         portState = null

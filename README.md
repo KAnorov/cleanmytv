@@ -187,11 +187,11 @@ Push в `main` и теги версий также собирают устано
 
 Для настройки TV прямо с телефона есть отдельное Android-приложение (Android 10+): подключение по
 Wi-Fi (в том числе Wireless debugging с сопряжением по коду для Google TV), очистка по встроенным
-спискам с точкой восстановления, установка лаунчера CleanMyTV Home и возврат штатного, настройка
-вида главного экрана (раскладка, плитки, цвета, скрытые плитки, обои), Private DNS и анимации,
-отчёт о телевизоре.
+спискам с точкой восстановления, установка лаунчера и возврат штатного, настройка вида главного
+экрана (сетка, док и его порядок, приветствие, скрытые плитки, обои), Private DNS и анимации,
+отчёт о телевизоре. Заставка и пульт пока остаются в настольной версии.
 
-Скачать APK: [CleanMyTV-android-0.5.0.apk](https://github.com/KAnorov/cleanmytv/releases/download/android-v0.5.0/CleanMyTV-android-0.5.0.apk).
+Скачать APK: [CleanMyTV-android-0.4.0.apk](https://github.com/KAnorov/cleanmytv/releases/download/android-v0.4.0/CleanMyTV-android-0.4.0.apk).
 Подробности и сборка — в [android/README.md](android/README.md).
 
 ## Лицензия

@@ -957,7 +957,7 @@ private fun EntryCard(entry: DebloatEntry, checked: Boolean, onToggle: () -> Uni
             )
             Column(Modifier.weight(1f).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    labelFor(entry.pkg),
+                    LauncherTheme.labelFor(entry.pkg),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     color = if (checked) {
@@ -1017,21 +1017,16 @@ private fun EntryCard(entry: DebloatEntry, checked: Boolean, onToggle: () -> Uni
 
 @Composable
 private fun AppearanceScreen(vm: AppViewModel) {
-    val loaded = vm.homeLook
-
+    val loaded = vm.launcherView
     if (loaded == null) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ScreenTitle("Вид главного экрана", "Раскладка, плитки и обои CleanMyTV Home на TV.")
+            ScreenTitle("Вид главного экрана", "Настройки читаются из лаунчера на TV.")
             if (vm.busy) {
                 Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
             } else {
-                OutlinedButton(onClick = vm::loadHomeLook) { Text("Загрузить настройки") }
-                Caption(
-                    "Настройки читаются у лаунчера по ADB. Если он ещё не установлен, " +
-                        "поставьте его: «Ещё» → «Лаунчер»."
-                )
+                OutlinedButton(onClick = vm::loadLauncherView) { Text("Загрузить настройки") }
             }
         }
         return
@@ -1039,8 +1034,10 @@ private fun AppearanceScreen(vm: AppViewModel) {
 
     var draft by remember(loaded) { mutableStateOf(loaded) }
     var confirmReset by remember { mutableStateOf(false) }
+    var showDockPicker by remember { mutableStateOf(false) }
     val dirty = draft != loaded
 
+    val context = LocalContext.current
     val pickWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.applyWallpaper(uri)
     }
@@ -1052,62 +1049,137 @@ private fun AppearanceScreen(vm: AppViewModel) {
         ) {
             ScreenTitle(
                 "Вид главного экрана",
-                "Раскладка, плитки, цвета и обои CleanMyTV Home. Изменения применяются кнопкой внизу."
+                if (loaded.present) {
+                    "Настройки лаунчера на TV. Изменения применяются кнопкой внизу."
+                } else {
+                    "Своего config.json на TV ещё нет — покажем встроенный вид и создадим файл при сохранении."
+                }
             )
-            if (!loaded.configured) {
-                Caption(
-                    "Лаунчер ещё не сохранял свои настройки: они появятся после первого запуска " +
-                        "CleanMyTV Home на TV."
+
+            Panel {
+                PanelTitle(
+                    "Макет",
+                    "Приложений в ряду и рядов под доком. В доке столько же мест, сколько приложений в ряду."
                 )
-            }
-
-            Panel {
-                PanelTitle("Раскладка", "Как лаунчер раскладывает приложения на главном экране.")
-                ChoiceList(HomeLauncher.layouts, draft.layout) { draft = draft.copy(layout = it) }
-            }
-
-            Panel {
-                PanelTitle("Плитки и док", "Размер сетки и вид плиток.")
                 SliderRow(
-                    title = "Плиток в ряду",
+                    title = "Приложений в ряду",
                     value = draft.columns,
-                    range = 3..8,
-                    onChange = { draft = draft.copy(columns = it) }
-                )
-                SliderRow(
-                    title = "Мест в доке",
-                    value = draft.dockSize,
-                    range = 0..8,
-                    onChange = { draft = draft.copy(dockSize = it) },
-                    hint = "0 убирает док совсем."
-                )
-                SwitchRow(
-                    title = "Подписи под плитками",
-                    checked = draft.showNames,
-                    onChange = { draft = draft.copy(showNames = it) }
+                    range = 4..8,
+                    onChange = { draft = draft.copy(columns = it) },
+                    hint = "Начиная с 5 плитки уменьшаются, чтобы поместиться."
                 )
                 HorizontalDivider()
-                Caption("Форма плиток")
-                ChoiceList(HomeLauncher.tileShapes, draft.tileShape) { draft = draft.copy(tileShape = it) }
-                Caption("Значки приложений")
-                ChoiceList(HomeLauncher.iconStyles, draft.iconStyle) { draft = draft.copy(iconStyle = it) }
-            }
-
-            Panel {
-                PanelTitle("Цвета", "Акцент — выделенная плитка, часы и полосы. Фон — место без обоев.")
-                Caption("Акцент")
-                ChoiceList(HomeLauncher.accents, draft.accent) { draft = draft.copy(accent = it) }
-                Caption("Фон")
-                ChoiceList(HomeLauncher.backgrounds, draft.background) { draft = draft.copy(background = it) }
-            }
-
-            Panel {
-                PanelTitle("Обои", "Картинка обрезается под 16:9 (1920×1080) и уходит в лаунчер.")
                 SliderRow(
-                    title = "Затемнение обоев",
-                    value = draft.wallpaperDim,
-                    range = 0..80,
-                    onChange = { draft = draft.copy(wallpaperDim = it) }
+                    title = "Рядов сетки под доком",
+                    value = draft.rowsBelowDock,
+                    range = 0..3,
+                    onChange = { draft = draft.copy(rowsBelowDock = it) },
+                    hint = "0 прижимает док к нижнему краю экрана."
+                )
+            }
+
+            Panel {
+                PanelTitle("Док и плитки")
+                SwitchRow(
+                    title = "Показывать док",
+                    checked = draft.dockRow,
+                    onChange = { draft = draft.copy(dockRow = it) }
+                )
+                SwitchRow(
+                    title = "Подпись дока",
+                    checked = draft.dockTitle,
+                    onChange = { draft = draft.copy(dockTitle = it) }
+                )
+                SwitchRow(
+                    title = "Заполнять док",
+                    checked = draft.fillDock,
+                    onChange = { draft = draft.copy(fillDock = it) }
+                )
+                SwitchRow(
+                    title = "Кнопка сортировки",
+                    checked = draft.reorderButton,
+                    onChange = { draft = draft.copy(reorderButton = it) }
+                )
+                SwitchRow(
+                    title = "Библиотека приложений",
+                    checked = draft.appLibrary,
+                    onChange = { draft = draft.copy(appLibrary = it) },
+                    hint = "Отдельный экран со всеми приложениями, включая не-TV."
+                )
+            }
+
+            Panel {
+                PanelTitle(
+                    "Док: состав и порядок",
+                    "Первый в списке — крайняя левая плитка. Этот порядок имеет приоритет над тем, " +
+                        "что настроено на самом TV."
+                )
+                if (draft.dock.isEmpty()) {
+                    Caption("Сейчас док заполняется по алфавиту. Добавьте приложения, чтобы задать порядок.")
+                }
+                draft.dock.forEachIndexed { index, pkg ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                LauncherTheme.labelFor(pkg),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                pkg,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = { draft = draft.moveDock(index, index - 1) },
+                            enabled = index > 0
+                        ) {
+                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Выше")
+                        }
+                        IconButton(
+                            onClick = { draft = draft.moveDock(index, index + 1) },
+                            enabled = index < draft.dock.lastIndex
+                        ) {
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Ниже")
+                        }
+                        IconButton(onClick = { draft = draft.removeFromDock(pkg) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Убрать из дока")
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { showDockPicker = true },
+                    enabled = draft.tvApps.any { it.pkg !in draft.dock },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Добавить приложение в док")
+                }
+            }
+
+            Panel {
+                PanelTitle("Приветствие")
+                OutlinedTextField(
+                    value = draft.greetingName,
+                    onValueChange = { draft = draft.copy(greetingName = it) },
+                    label = { Text("Имя после приветствия") },
+                    placeholder = { Text("Мама") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Caption("«Мама» покажет ДОБРОЕ УТРО, МАМА. Пустое поле — только приветствие.")
+            }
+
+            Panel {
+                PanelTitle("Обои")
+                SwitchRow(
+                    title = "Обои на главном экране",
+                    checked = draft.wallpaper,
+                    onChange = { on -> draft = draft.copy(wallpaper = on) },
+                    hint = "Картинка обрезается под 16:9 (1920×1080) и отправляется на TV."
                 )
                 OutlinedButton(
                     onClick = { pickWallpaper.launch("image/*") },
@@ -1138,7 +1210,9 @@ private fun AppearanceScreen(vm: AppViewModel) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { draft = draft.withHidden(app.pkg, visible) }
+                            .clickable {
+                                draft = draft.withHidden(app.pkg, visible)
+                            }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1158,19 +1232,49 @@ private fun AppearanceScreen(vm: AppViewModel) {
                     }
                 }
                 if (draft.tvApps.isEmpty()) {
-                    EmptyState("Лаунчер не ответил списком приложений. Откройте Home на TV и повторите.")
+                    EmptyState("Лаунчер не нашёл приложений с телевизионным интерфейсом.")
                 }
                 if (draft.phoneApps.isNotEmpty()) {
                     HorizontalDivider()
                     Caption(
                         "Приложений с телефонным интерфейсом: ${draft.phoneApps.size}. " +
-                            "В сетку они не попадают — лаунчер показывает их в общем списке."
+                            "В сетку они не попадают — лаунчер показывает их в библиотеке."
                     )
                 }
             }
 
             Panel {
-                PanelTitle("Сброс", "Вернуть встроенный вид: раскладка, плитки, цвета и скрытые плитки.")
+                PanelTitle(
+                    "Движение и эффекты",
+                    "Для слабых телевизоров полезно уменьшить анимации."
+                )
+                SwitchRow(
+                    title = "Анимации",
+                    checked = draft.animations,
+                    onChange = { draft = draft.copy(animations = it) }
+                )
+                SwitchRow(
+                    title = "Дополнительные эффекты",
+                    checked = draft.advancedEffects,
+                    onChange = { draft = draft.copy(advancedEffects = it) }
+                )
+                SwitchRow(
+                    title = "Меньше движения",
+                    checked = draft.reducedMotion,
+                    onChange = { draft = draft.copy(reducedMotion = it) },
+                    hint = "Убирает параллакс и длинные переходы."
+                )
+                SwitchRow(
+                    title = "Статистика",
+                    checked = draft.showStats,
+                    onChange = { draft = draft.copy(showStats = it) },
+                    hint = "Показывает на главном экране время работы и память."
+                )
+            }
+
+            Panel {
+                PanelTitle("Сброс")
+                Caption("Вернуть встроенный вид: удалить config.json, обои и перезапустить Home.")
                 OutlinedButton(
                     onClick = { confirmReset = true },
                     enabled = !vm.busy,
@@ -1193,17 +1297,57 @@ private fun AppearanceScreen(vm: AppViewModel) {
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Button(
-                    onClick = { vm.saveHomeLook(draft) },
+                    onClick = { vm.saveLauncherView(draft) },
                     enabled = dirty && !vm.busy,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (dirty) "Сохранить на TV" else "Всё сохранено")
                 }
                 if (dirty) {
-                    Caption("После сохранения лаунчер перезапустится и покажет новый вид.")
+                    Caption("После сохранения лаунчер перезапустится и перечитает настройки.")
                 }
             }
         }
+    }
+
+    if (showDockPicker) {
+        val available = draft.tvApps.filter { it.pkg !in draft.dock }
+        AlertDialog(
+            onDismissRequest = { showDockPicker = false },
+            title = { Text("Добавить в док") },
+            text = {
+                if (available.isEmpty()) {
+                    Text("Все приложения с телевизионным интерфейсом уже в доке.")
+                } else {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        available.forEach { app ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        draft = draft.addToDock(app.pkg)
+                                        showDockPicker = false
+                                    }
+                                    .padding(vertical = 8.dp)
+                            ) {
+                                Column {
+                                    Text(app.label, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        app.pkg,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDockPicker = false }) { Text("Закрыть") }
+            }
+        )
     }
 
     if (confirmReset) {
@@ -1212,38 +1356,20 @@ private fun AppearanceScreen(vm: AppViewModel) {
             title = { Text("Сбросить вид?") },
             text = {
                 Text(
-                    "Раскладка, плитки, цвета и скрытые плитки вернутся к встроенным, " +
-                        "главный экран перезапустится. Обои и отключённые пакеты это не затрагивает."
+                    "С TV удалятся config.json и обои, главный экран вернётся к встроенному виду " +
+                        "и перезапустится. Отключённые пакеты это не затрагивает."
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmReset = false
-                    vm.resetHomeLook()
+                    vm.resetTheme()
                 }) { Text("Сбросить") }
             },
             dismissButton = {
                 TextButton(onClick = { confirmReset = false }) { Text("Отмена") }
             }
         )
-    }
-}
-
-@Composable
-private fun ChoiceList(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        options.forEach { (key, title) ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelect(key) }
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Checkbox(checked = key == selected, onCheckedChange = { onSelect(key) })
-                Text(title, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
     }
 }
 
@@ -1346,7 +1472,7 @@ private fun DisabledScreen(vm: AppViewModel) {
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        labelFor(pkg),
+                                        LauncherTheme.labelFor(pkg),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -1587,8 +1713,8 @@ private fun AboutPanel() {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            "Сделано по мотивам открытых проектов Clean Your TV и wingedpanther/cleanmytv " +
-                "(оба MIT). Списки пакетов и лаунчер CleanMyTV Home — оттуда.",
+            "Сделано по мотивам открытого проекта Clean Your TV (лицензия MIT). " +
+                "Лаунчер и списки пакетов — оттуда.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1620,7 +1746,7 @@ private fun LauncherScreen(vm: AppViewModel) {
     ) {
         ScreenTitle(
             "Лаунчер",
-            "CleanMyTV Home — лаунчер с раскладками, темами, виджетами и блокировкой приложений."
+            "Чистый главный экран с плитками приложений. Ставится с телефона."
         )
 
         if (st == null) {
@@ -1644,10 +1770,6 @@ private fun LauncherScreen(vm: AppViewModel) {
             LabeledValue(
                 "После перезагрузки",
                 if (st.pinned) "останется главным" else "может вернуться штатный"
-            )
-            LabeledValue(
-                "Старый CleanYourTV",
-                if (st.legacy) "ещё установлен — можно убрать" else "не установлен"
             )
             if (st.enabledStock.isNotEmpty()) {
                 Text(
@@ -1682,22 +1804,11 @@ private fun LauncherScreen(vm: AppViewModel) {
             Text("Вернуть штатный лаунчер")
         }
 
-        if (st.legacy) {
-            OutlinedButton(
-                onClick = vm::removeOldLauncher,
-                enabled = !vm.busy,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Убрать старый лаунчер CleanYourTV")
-            }
-        }
-
         Panel {
             Caption(
-                "Установка сама выдаёт лаунчеру разрешения, отключает штатные лаунчеры и проверяет, " +
-                    "что Home действительно переключился; если нет — возвращает старый экран. " +
-                    "Раскладки, плитки и обои настраиваются на вкладке «Вид», а темы, виджеты и " +
-                    "блокировку приложений — в самом Home на TV."
+                "«Сделать по умолчанию» назначает новый лаунчер Home и отключает штатные, " +
+                    "чтобы после перезагрузки не возвращался старый экран. После установки " +
+                    "нажмите Home на пульте. Вид главного экрана настраивается на вкладке «Вид»."
             )
         }
     }
