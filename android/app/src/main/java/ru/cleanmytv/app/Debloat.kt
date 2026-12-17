@@ -81,7 +81,7 @@ class Debloat(private val context: Context, private val tv: TvClient) {
                 }
         }
 
-        val record = loadRecord(probe)
+        val record = findRecord(probe).second
         return Plan(
             listId = chosen.id,
             title = title,
@@ -157,6 +157,7 @@ class Debloat(private val context: Context, private val tv: TvClient) {
                 warnings += "Home: ${e.message ?: e.javaClass.simpleName}"
             }
         }
+        val settingsNote = restoreSettings(record.settings, warnings)
         if (restored.isNotEmpty()) {
             val probe = tv.probe
             if (probe != null) {
@@ -165,7 +166,7 @@ class Debloat(private val context: Context, private val tv: TvClient) {
         }
         return ApplyResult(
             ok = true,
-            summary = "Включено обратно: $enabled пакетов.$homeNote",
+            summary = "Включено обратно: $enabled пакетов.$homeNote$settingsNote",
             warnings = warnings
         )
     }
@@ -183,7 +184,7 @@ class Debloat(private val context: Context, private val tv: TvClient) {
     fun restoreOne(pkg: String): ApplyResult {
         tv.enablePackage(pkg)
         val probe = tv.probe
-        val record = if (probe != null) loadRecord(probe) else null
+        val record = if (probe != null) findRecord(probe).second else null
         if (probe != null && record != null) {
             persist(probe, record.copy(packages = record.packages - pkg))
         }
@@ -209,7 +210,7 @@ class Debloat(private val context: Context, private val tv: TvClient) {
         }
         val probe = tv.probe
         if (probe != null && reapplied.isNotEmpty()) {
-            val record = loadRecord(probe)
+            val record = findRecord(probe).second
             if (record != null) {
                 val known = record.packages.toMutableMap()
                 for (pkg in reapplied) known[pkg] = "enabled"
@@ -361,29 +362,58 @@ class Debloat(private val context: Context, private val tv: TvClient) {
         return File(context.filesDir, "recovery-$safe.json")
     }
 
-    private fun loadRecord(probe: Probe): RecoveryRecord? {
-        val file = recordFile(probe)
+    private fun readRecord(file: File): RecoveryRecord? {
         if (!file.exists()) return null
         return try {
             val json = JSONObject(file.readText())
             val packagesJson = json.optJSONObject("packages") ?: JSONObject()
             val packages = mutableMapOf<String, String>()
             for (key in packagesJson.keys()) packages[key] = packagesJson.optString(key)
+            val settingsJson = json.optJSONObject("settings") ?: JSONObject()
+            val settings = mutableMapOf<String, String>()
+            for (key in settingsJson.keys()) settings[key] = settingsJson.optString(key)
             RecoveryRecord(
                 host = json.optString("host"),
                 device = json.optString("device"),
                 created = json.optString("created"),
                 home = json.optString("home").takeIf { it.isNotBlank() && it != "null" },
-                packages = packages
+                packages = packages,
+                settings = settings
             )
         } catch (_: Throwable) {
             null
         }
     }
 
-    private fun saveRecord(probe: Probe, home: String?, targets: List<String>) {
+    /**
+     * Запись восстановления для этого TV. Имя файла — адрес, но если роутер выдал новый,
+     * запись ищется по `ro.product.device` и переезжает на новый адрес: иначе после смены
+     * IP «Восстановить» не находит, что возвращать.
+     */
+    private fun findRecord(probe: Probe): Pair<File, RecoveryRecord?> {
         val file = recordFile(probe)
-        val old = loadRecord(probe)
+        if (file.exists()) return file to readRecord(file)
+
+        val device = probe.device.trim()
+        if (device.isEmpty()) return file to null
+        val candidates = context.filesDir.listFiles { entry ->
+            entry.isFile && entry.name.startsWith("recovery-") && entry.name.endsWith(".json")
+        } ?: return file to null
+        for (old in candidates) {
+            val record = readRecord(old) ?: continue
+            if (record.device.trim() != device) continue
+            val moved = record.copy(host = probe.host)
+            persist(probe, moved)
+            old.delete()
+            return file to moved
+        }
+        return file to null
+    }
+
+    private fun saveRecord(probe: Probe, home: String?, targets: List<String>) {
+        val found = findRecord(probe)
+        val file = found.first
+        val old = found.second
         if (old != null && old.device.isNotBlank() && old.device != probe.device) {
             throw IllegalStateException(
                 "Запись восстановления на этом телефоне сделана для другого TV (${old.device}). " +
@@ -402,9 +432,29 @@ class Debloat(private val context: Context, private val tv: TvClient) {
                 device = probe.device,
                 created = old?.created ?: Instant.now().toString(),
                 home = old?.home ?: home,
-                packages = packages
+                packages = packages,
+                settings = old?.settings?.takeIf { it.isNotEmpty() } ?: settingsSnapshot()
             )
         )
+    }
+
+    /** Настройки TV до первой очистки: «Восстановить» вернёт и их, а не только пакеты. */
+    private fun settingsSnapshot(): Map<String, String> = SETTINGS_KEYS.associateWith { tv.setting(it) }
+
+    private fun restoreSettings(settings: Map<String, String>, warnings: MutableList<String>): String {
+        if (settings.isEmpty()) return ""
+        var restored = 0
+        for ((key, value) in settings) {
+            if (!key.matches(TvClient.SETTING_KEY_RE)) continue
+            try {
+                val text = value.trim()
+                if (text.isEmpty() || text == "null") tv.deleteSetting(key) else tv.putSetting(key, text)
+                restored++
+            } catch (e: Throwable) {
+                warnings += "Настройка $key: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+        return if (restored == 0) "" else " Настройки TV возвращены: $restored."
     }
 
     /** Перезаписывает запись восстановления, чтобы «Восстановить» и «Что отключено» не расходились. */
@@ -415,6 +465,17 @@ class Debloat(private val context: Context, private val tv: TvClient) {
         json.put("created", record.created)
         json.put("home", record.home ?: "")
         json.put("packages", JSONObject(record.packages as Map<*, *>))
+        json.put("settings", JSONObject(record.settings as Map<*, *>))
         recordFile(probe).writeText(json.toString(2))
+    }
+
+    private companion object {
+        val SETTINGS_KEYS = listOf(
+            "private_dns_mode",
+            "private_dns_specifier",
+            "window_animation_scale",
+            "transition_animation_scale",
+            "animator_duration_scale"
+        )
     }
 }

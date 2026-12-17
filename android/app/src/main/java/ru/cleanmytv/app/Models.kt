@@ -43,7 +43,9 @@ data class RecoveryRecord(
     val device: String,
     val created: String,
     val home: String?,
-    val packages: Map<String, String>
+    val packages: Map<String, String>,
+    /** Глобальные настройки TV до первой очистки: Private DNS и скорость анимаций. */
+    val settings: Map<String, String> = emptyMap()
 )
 
 data class Plan(

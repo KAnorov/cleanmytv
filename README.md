@@ -189,7 +189,7 @@ Wi-Fi с поиском телевизоров по имени и модели, 
 скрытые плитки, обои), Private DNS и анимации, отчёт о телевизоре. Заставка и пульт пока остаются
 в настольной версии.
 
-Скачать APK: [CleanMyTV-android-0.3.2.apk](https://github.com/KAnorov/cleanmytv/releases/download/android-v0.3.2/CleanMyTV-android-0.3.2.apk).
+Скачать APK: [CleanMyTV-android-0.3.3.apk](https://github.com/KAnorov/cleanmytv/releases/download/android-v0.3.3/CleanMyTV-android-0.3.3.apk).
 Подробности и сборка — в [android/README.md](android/README.md).
 
 ## Лицензия

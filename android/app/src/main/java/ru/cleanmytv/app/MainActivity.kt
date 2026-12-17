@@ -153,7 +153,8 @@ private val TABS = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CleanMyTvApp(vm: AppViewModel) {
-    val nested = vm.screen == Screen.Launcher || vm.screen == Screen.TvSettings || vm.screen == Screen.Report
+    val nested = vm.screen == Screen.Launcher || vm.screen == Screen.TvSettings ||
+        vm.screen == Screen.Report || vm.screen == Screen.Finish
     BackHandler(enabled = nested) { vm.open(Screen.More) }
 
     Scaffold(
@@ -223,6 +224,7 @@ private fun CleanMyTvApp(vm: AppViewModel) {
                     Screen.Launcher -> LauncherScreen(vm)
                     Screen.TvSettings -> TvSettingsScreen(vm)
                     Screen.Report -> ReportScreen(vm)
+                    Screen.Finish -> FinishScreen(vm)
                 }
             }
         }
@@ -474,6 +476,22 @@ private fun ConnectScreen(vm: AppViewModel) {
                 LabeledValue("Android", "${p.release} (API ${p.sdk})")
                 LabeledValue("Устройство", p.device)
                 LabeledValue("Сборка", p.build.ifBlank { "не определена" })
+                if (p.adbSecure == "0") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(
+                            Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            "Этот TV разрешает ADB без подтверждения на экране: пока отладка включена, " +
+                                "подключиться может любое устройство в этой же сети. После работы выключите " +
+                                "отладку — проверить порт можно в «Ещё → Завершение».",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Button(onClick = { vm.open(Screen.Clean) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Далее: очистка")
                 }
@@ -1398,6 +1416,13 @@ private fun MoreScreen(vm: AppViewModel) {
                 subtitle = "Текст для новой задачи: «список для такой-то модели»",
                 enabled = connected
             ) { vm.open(Screen.Report) }
+            HorizontalDivider()
+            NavRow(
+                icon = Icons.Default.CheckCircle,
+                title = "Завершение",
+                subtitle = "Выключить отладку и проверить, что порт закрыт",
+                enabled = connected
+            ) { vm.open(Screen.Finish) }
             if (!connected) {
                 Caption("Сначала подключитесь к TV на вкладке «Подключение».")
             }
@@ -1839,5 +1864,91 @@ private fun ReportScreen(vm: AppViewModel) {
                 Text("Собрать заново")
             }
         }
+    }
+}
+
+// ---- завершение ----
+
+@Composable
+private fun FinishScreen(vm: AppViewModel) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ScreenTitle(
+            "Завершение",
+            "После работы отключите отладку на TV: приложению и лаунчеру она не нужна."
+        )
+
+        Panel {
+            PanelTitle("На телевизоре")
+            Step(1, "Настройки → Для разработчиков.")
+            Step(
+                2,
+                "Выключите «Отладка по USB». Если были включены «Отладка по сети» или «Отладка ADB» — " +
+                    "выключите и их."
+            )
+            Step(3, "Вернитесь сюда и нажмите «Проверить порт».")
+        }
+
+        Panel {
+            PanelTitle(
+                "Порт 5555",
+                "Пока он открыт, любое устройство в сети может попросить доступ к TV."
+            )
+            when (vm.portState) {
+                Discovery.PortState.OPEN -> StatusLine(
+                    ok = false,
+                    text = "Порт открыт: отладка ещё включена. Выключите её на TV и проверьте снова."
+                )
+                Discovery.PortState.CLOSED -> StatusLine(
+                    ok = true,
+                    text = "Порт закрыт: отладка выключена, всё готово."
+                )
+                Discovery.PortState.UNREACHABLE -> StatusLine(
+                    ok = null,
+                    text = "TV не отвечает по сети. Проверьте, что он включён и в той же Wi-Fi сети."
+                )
+                null -> Caption("Проверим, отвечает ли TV по порту 5555 после выключения отладки.")
+            }
+            OutlinedButton(
+                onClick = vm::checkAdbPort,
+                enabled = !vm.checkingPort,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (vm.checkingPort) "Проверяем…" else "Проверить порт")
+            }
+            if (vm.portState == Discovery.PortState.CLOSED) {
+                Button(onClick = vm::disconnect, modifier = Modifier.fillMaxWidth()) {
+                    Text("Отключиться от TV")
+                }
+            }
+        }
+
+        Panel {
+            PanelTitle("Если понадобится снова")
+            Caption(
+                "Включите отладку на TV, вернитесь на вкладку «Подключение» и подключитесь — " +
+                    "запись восстановления и настройки останутся на месте."
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun StatusLine(ok: Boolean?, text: String) {
+    val color = when (ok) {
+        true -> MaterialTheme.colorScheme.primary
+        false -> MaterialTheme.colorScheme.error
+        null -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        Icon(
+            imageVector = if (ok == true) Icons.Default.CheckCircle else Icons.Default.Warning,
+            contentDescription = null,
+            tint = color
+        )
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
     }
 }

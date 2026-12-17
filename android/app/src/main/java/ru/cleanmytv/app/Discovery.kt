@@ -60,6 +60,26 @@ object Discovery {
 
     private data class CastInfo(val name: String, val model: String, val manufacturer: String)
 
+    /** Состояние порта отладки: им проверяется шаг «Завершение» после работы. */
+    enum class PortState { OPEN, CLOSED, UNREACHABLE }
+
+    /**
+     * Отвечает ли порт 5555. CLOSED — TV в сети, но отладка выключена (то, что нужно);
+     * UNREACHABLE — TV выключен или телефон в другой сети.
+     */
+    fun adbPortState(host: String, timeoutMs: Int = 800): PortState = try {
+        Socket().use { socket -> socket.connect(InetSocketAddress(host, ADB_PORT), timeoutMs) }
+        PortState.OPEN
+    } catch (_: java.net.SocketTimeoutException) {
+        PortState.UNREACHABLE
+    } catch (_: java.net.NoRouteToHostException) {
+        PortState.UNREACHABLE
+    } catch (_: java.net.ConnectException) {
+        PortState.CLOSED
+    } catch (_: Throwable) {
+        PortState.UNREACHABLE
+    }
+
     /** Адрес телефона в Wi-Fi сети, например 192.168.1.23. */
     fun localAddress(): String? {
         val candidates = mutableListOf<Inet4Address>()

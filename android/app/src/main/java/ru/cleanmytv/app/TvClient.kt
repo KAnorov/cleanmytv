@@ -171,6 +171,12 @@ class TvClient(private val context: Context) : Closeable {
         shell("settings put global $key $value")
     }
 
+    /** Удаляет глобальную настройку: Android вернёт значение по умолчанию. */
+    fun deleteSetting(key: String) {
+        validateSettingKey(key)
+        shell("settings delete global $key")
+    }
+
     /** Есть ли такой файл на TV. Путь ограничен папкой настроек лаунчера. */
     fun fileExists(path: String): Boolean {
         validateFilePath(path)

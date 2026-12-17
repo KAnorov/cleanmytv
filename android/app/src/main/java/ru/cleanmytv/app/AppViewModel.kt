@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
-enum class Screen { Connect, Clean, Appearance, Disabled, More, Launcher, TvSettings, Report }
+enum class Screen { Connect, Clean, Appearance, Disabled, More, Launcher, TvSettings, Report, Finish }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -43,6 +43,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var scanChecked by mutableStateOf(0)
         private set
     var found by mutableStateOf<List<Discovery.Found>>(emptyList())
+        private set
+
+    var portState by mutableStateOf<Discovery.PortState?>(null)
+        private set
+    var checkingPort by mutableStateOf(false)
         private set
 
     var disabledState by mutableStateOf<DisabledState?>(null)
@@ -97,6 +102,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         reportText = null
         theme = null
         selected = emptySet()
+        portState = null
         viewModelScope.launch {
             try {
                 val client = withContext(Dispatchers.IO) {
@@ -129,6 +135,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Screen.Appearance -> if (launcherView == null) loadLauncherView()
             Screen.TvSettings -> if (tvSettings == null) loadTvSettings()
             Screen.Report -> loadReport()
+            Screen.Finish -> checkAdbPort()
             Screen.More, Screen.Connect -> Unit
         }
     }
@@ -211,6 +218,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val result = withContext(Dispatchers.IO) { d.restore(record) }
                 message = render(result)
+                val client = tv
+                if (client != null && tvSettings != null) {
+                    tvSettings = withContext(Dispatchers.IO) { TvSettings(client).read() }
+                }
                 reloadPlan()
             } catch (e: Throwable) {
                 error = friendly(e)
@@ -266,6 +277,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun stopScan() {
         scanCancelled.set(true)
         scanning = false
+    }
+
+    /** «Завершение»: проверяем, что отладка на TV действительно выключена и порт закрыт. */
+    fun checkAdbPort() {
+        val address = probe?.host?.takeIf { it.isNotBlank() } ?: host.trim()
+        if (address.isEmpty() || checkingPort) return
+        checkingPort = true
+        error = null
+        viewModelScope.launch {
+            try {
+                portState = withContext(Dispatchers.IO) { Discovery.adbPortState(address) }
+            } catch (e: Throwable) {
+                error = friendly(e)
+            } finally {
+                checkingPort = false
+            }
+        }
     }
 
     // ---- что отключено и хвосты после обновления ----
@@ -696,6 +724,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         launcherView = null
         reportText = null
         selected = emptySet()
+        portState = null
         screen = Screen.Connect
         message = null
         error = null

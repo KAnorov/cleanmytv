@@ -22,6 +22,9 @@ object Report {
         lines += "Устройство: ${probe.device.ifBlank { "не определено" }}"
         lines += "Android: ${probe.release} (API ${probe.sdk})"
         lines += "Сборка: ${probe.build.ifBlank { "не определена" }}"
+        if (probe.adbSecure.isNotBlank()) {
+            lines += "ADB без подтверждения: ${if (probe.adbSecure == "0") "да" else "нет"}"
+        }
         lines += ""
         lines += "Список очистки: ${plan?.listId ?: "не загружен"}"
         lines += "Название списка: ${plan?.title ?: "—"}"
