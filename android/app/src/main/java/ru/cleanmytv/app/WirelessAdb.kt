@@ -67,11 +67,12 @@ class WirelessAdb(private val context: Context) : AbsAdbConnectionManager() {
         }
     }
 
+    /** Найденный в сети сервис ADB: адрес и порт. */
+    data class Discovered(val host: String, val port: Int)
+
     companion object {
         const val CONNECT_SERVICE = "adb-tls-connect"
         const val PAIRING_SERVICE = "adb-tls-pairing"
-
-        data class Discovered(val host: String, val port: Int)
 
         /** Ищет объявленный в сети сервис ADB: подключение или сопряжение. */
         fun discover(context: Context, service: String, timeoutMs: Long): Discovered? {
