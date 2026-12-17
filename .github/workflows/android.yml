@@ -28,7 +28,18 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Assemble debug APK
-        run: gradle -p android assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle -p android assembleDebug --no-daemon --stacktrace --console=plain 2>&1 | tee gradle.log
+      - name: Show Gradle errors
+        if: failure()
+        run: |
+          {
+            echo '### Gradle log (last 150 lines)'
+            echo '```'
+            tail -n 150 gradle.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Name the APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk CleanMyTV-android-0.4.0.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
