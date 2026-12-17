@@ -35,12 +35,19 @@ jobs:
         if: failure()
         run: |
           {
-            echo '### Gradle log (last 150 lines)'
+            echo '### Gradle errors'
             echo '```'
-            tail -n 150 gradle.log || true
+            grep -E "^e: " gradle.log || true
+            grep -A 25 -E "^FAILURE:" gradle.log || true
+            grep -B 2 -A 15 -E "What went wrong" gradle.log || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          MSG=$(tail -n 80 gradle.log | sed ':a;N;$!ba;s/\n/%0A/g' | cut -c1-60000)
+          MSG=$( {
+            grep -E "^e: " gradle.log || true
+            grep -A 25 -E "^FAILURE:" gradle.log || true
+            grep -B 2 -A 15 -E "What went wrong" gradle.log || true
+          } | sed ':a;N;$!ba;s/\n/%0A/g' | cut -c1-60000 )
+          if [ -z "$MSG" ]; then MSG=$(tail -n 40 gradle.log | sed ':a;N;$!ba;s/\n/%0A/g' | cut -c1-60000); fi
           echo "::error title=Gradle failure::$MSG"
       - name: Name the APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk CleanMyTV-android-0.4.0.apk
