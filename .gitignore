@@ -12,3 +12,5 @@ resources/upstream/
 *.key
 adbkey
 adbkey.pub
+android/app/src/main/assets/launcher.apk
+android/app/src/main/assets/launcher.json

@@ -1,7 +1,14 @@
 package ru.cleanmytv.app
 
-const val CLEAN_LAUNCHER = "com.gathin.tvhome"
+/**
+ * CleanMyTV Home — лаунчер из upstream (папка home/). Его ставит приложение и он же
+ * хранит вид главного экрана.
+ */
+const val CLEAN_LAUNCHER = "io.github.wingedpanther.cleanmytv.home"
 const val CLEAN_HOME = "$CLEAN_LAUNCHER/.MainActivity"
+
+/** Лаунчер CleanYourTV, который ставили версии 0.1–0.4: его убираем с TV при установке. */
+const val OLD_LAUNCHER = "com.gathin.tvhome"
 
 data class Probe(
     val host: String,
@@ -75,7 +82,11 @@ data class LauncherStatus(
     val homeComponent: String?,
     val stockLauncher: String?,
     val enabledStock: List<String> = emptyList(),
-    val bundledVersion: String = "2.4"
+    val bundledVersion: String = "1.13.75",
+    /** На TV остался старый лаунчер CleanYourTV, который ставили версии 0.1–0.4. */
+    val legacy: Boolean = false,
+    /** Home уже насоздавал свои настройки; null — если прочитать их не удалось. */
+    val configured: Boolean? = null
 ) {
     val pinned: Boolean get() = isHome && enabledStock.isEmpty()
 }
