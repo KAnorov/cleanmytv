@@ -13,6 +13,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -72,6 +74,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -109,7 +112,29 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun CleanMyTvTheme(content: @Composable () -> Unit) {
-    val colors = lightColorScheme(
+    val dark = isSystemInDarkTheme()
+    val colors = if (dark) darkColorScheme(
+        primary = Color(0xFF7FD9BC),
+        onPrimary = Color(0xFF00382A),
+        primaryContainer = Color(0xFF00513C),
+        onPrimaryContainer = Color(0xFF9FF6D8),
+        secondary = Color(0xFFB2CCC2),
+        onSecondary = Color(0xFF1D352D),
+        secondaryContainer = Color(0xFF344C43),
+        onSecondaryContainer = Color(0xFFCEE9DF),
+        background = Color(0xFF0F1512),
+        onBackground = Color(0xFFDFE4E0),
+        surface = Color(0xFF151C19),
+        onSurface = Color(0xFFDFE4E0),
+        surfaceVariant = Color(0xFF2A332F),
+        onSurfaceVariant = Color(0xFFBEC9C3),
+        outline = Color(0xFF88938D),
+        outlineVariant = Color(0xFF3F4944),
+        error = Color(0xFFFFB4AB),
+        onError = Color(0xFF690005),
+        errorContainer = Color(0xFF93000A),
+        onErrorContainer = Color(0xFFFFDAD6)
+    ) else lightColorScheme(
         primary = Color(0xFF116B52),
         onPrimary = Color.White,
         primaryContainer = Color(0xFFCBEFE2),
@@ -407,6 +432,7 @@ private fun EmptyState(text: String) {
 
 @Composable
 private fun ConnectScreen(vm: AppViewModel) {
+    var showWirelessDialog by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -470,6 +496,34 @@ private fun ConnectScreen(vm: AppViewModel) {
             }
         }
 
+        Panel {
+            PanelTitle(
+                "Google TV: отладка по Wi-Fi",
+                "Для телевизоров, у которых обычный порт 5555 не открывается. Нужна включённая " +
+                    "«Отладка по Wi-Fi» в меню разработчика."
+            )
+            OutlinedButton(
+                onClick = vm::connectWireless,
+                enabled = !vm.connecting && !vm.busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Подключиться по Wi-Fi")
+            }
+            TextButton(
+                onClick = {
+                    showWirelessDialog = true
+                    vm.searchWirelessPairing()
+                },
+                enabled = !vm.connecting && !vm.busy
+            ) {
+                Text("Сопряжение по коду (в первый раз)")
+            }
+            Caption(
+                "На TV: Настройки → Для разработчиков → «Отладка по Wi-Fi» → «Сопряжение по коду». " +
+                    "Код нужен один раз — дальше приложение входит по сохранённому ключу."
+            )
+        }
+
         vm.probe?.let { p ->
             Panel {
                 PanelTitle("${p.manufacturer} ${p.model}".trim(), "Подключено по адресу ${p.host}")
@@ -496,6 +550,10 @@ private fun ConnectScreen(vm: AppViewModel) {
                     Text("Далее: очистка")
                 }
             }
+        }
+
+        if (showWirelessDialog) {
+            WirelessPairingDialog(vm) { showWirelessDialog = false }
         }
     }
 }
@@ -976,6 +1034,7 @@ private fun AppearanceScreen(vm: AppViewModel) {
 
     var draft by remember(loaded) { mutableStateOf(loaded) }
     var confirmReset by remember { mutableStateOf(false) }
+    var showDockPicker by remember { mutableStateOf(false) }
     val dirty = draft != loaded
 
     val context = LocalContext.current
@@ -1047,6 +1106,58 @@ private fun AppearanceScreen(vm: AppViewModel) {
                     onChange = { draft = draft.copy(appLibrary = it) },
                     hint = "Отдельный экран со всеми приложениями, включая не-TV."
                 )
+            }
+
+            Panel {
+                PanelTitle(
+                    "Док: состав и порядок",
+                    "Первый в списке — крайняя левая плитка. Этот порядок имеет приоритет над тем, " +
+                        "что настроено на самом TV."
+                )
+                if (draft.dock.isEmpty()) {
+                    Caption("Сейчас док заполняется по алфавиту. Добавьте приложения, чтобы задать порядок.")
+                }
+                draft.dock.forEachIndexed { index, pkg ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                LauncherTheme.labelFor(pkg),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                pkg,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = { draft = draft.moveDock(index, index - 1) },
+                            enabled = index > 0
+                        ) {
+                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Выше")
+                        }
+                        IconButton(
+                            onClick = { draft = draft.moveDock(index, index + 1) },
+                            enabled = index < draft.dock.lastIndex
+                        ) {
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Ниже")
+                        }
+                        IconButton(onClick = { draft = draft.removeFromDock(pkg) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Убрать из дока")
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { showDockPicker = true },
+                    enabled = draft.tvApps.any { it.pkg !in draft.dock },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Добавить приложение в док")
+                }
             }
 
             Panel {
@@ -1197,6 +1308,46 @@ private fun AppearanceScreen(vm: AppViewModel) {
                 }
             }
         }
+    }
+
+    if (showDockPicker) {
+        val available = draft.tvApps.filter { it.pkg !in draft.dock }
+        AlertDialog(
+            onDismissRequest = { showDockPicker = false },
+            title = { Text("Добавить в док") },
+            text = {
+                if (available.isEmpty()) {
+                    Text("Все приложения с телевизионным интерфейсом уже в доке.")
+                } else {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        available.forEach { app ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        draft = draft.addToDock(app.pkg)
+                                        showDockPicker = false
+                                    }
+                                    .padding(vertical = 8.dp)
+                            ) {
+                                Column {
+                                    Text(app.label, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        app.pkg,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDockPicker = false }) { Text("Закрыть") }
+            }
+        )
     }
 
     if (confirmReset) {
@@ -1893,6 +2044,18 @@ private fun FinishScreen(vm: AppViewModel) {
 
         Panel {
             PanelTitle(
+                "USB-порты",
+                "Пока была включена отладка, USB-порт работал как устройство (ADB), а не как хост."
+            )
+            Caption(
+                "Если после работы TV не видит USB-флешку, клавиатуру или мышку — перезагрузите " +
+                    "телевизор (лучше обесточить на минуту). После перезагрузки порт снова станет хостом, " +
+                    "и накопитель появится."
+            )
+        }
+
+        Panel {
+            PanelTitle(
                 "Порт 5555",
                 "Пока он открыт, любое устройство в сети может попросить доступ к TV."
             )
@@ -1951,4 +2114,73 @@ private fun StatusLine(ok: Boolean?, text: String) {
         )
         Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
     }
+}
+
+@Composable
+private fun WirelessPairingDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    var code by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Сопряжение по коду") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "На телевизоре откройте «Отладка по Wi-Fi» → «Сопряжение по коду»: на экране " +
+                        "появится шестизначный код.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                when {
+                    vm.wirelessSearching -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("Ищем телевизор в сети…", style = MaterialTheme.typography.bodySmall)
+                    }
+
+                    vm.wirelessPairing != null -> Text(
+                        "Найден: " + (vm.wirelessPairing?.host ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace
+                    )
+
+                    else -> Text(
+                        "Сервис сопряжения не найден. Убедитесь, что экран с кодом на TV открыт.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { value -> code = value.filter { it.isDigit() }.take(6) },
+                    label = { Text("Код с экрана TV") },
+                    placeholder = { Text("123456") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    onClick = vm::searchWirelessPairing,
+                    enabled = !vm.wirelessSearching,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (vm.wirelessSearching) "Поиск…" else "Искать снова")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { vm.pairWireless(code) },
+                enabled = vm.wirelessPairing != null && code.length == 6 && !vm.busy && !vm.wirelessSearching
+            ) {
+                Text("Сопрячь и подключиться")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Закрыть") }
+        }
+    )
 }

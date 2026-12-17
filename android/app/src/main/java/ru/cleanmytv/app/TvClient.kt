@@ -5,16 +5,17 @@ import android.util.Base64
 import dadb.AdbKeyPair
 import dadb.Dadb
 import dadb.InstallResult
+import io.github.muntashirakon.adb.AbsAdbConnectionManager
 import java.io.Closeable
 import java.io.File
 
 class TvClient(private val context: Context) : Closeable {
 
-    private var dadb: Dadb? = null
+    private var backend: AdbBackend? = null
     var probe: Probe? = null
         private set
 
-    val isConnected: Boolean get() = dadb != null
+    val isConnected: Boolean get() = backend != null
 
     fun connect(rawHost: String): Probe {
         val host = rawHost.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
@@ -36,7 +37,27 @@ class TvClient(private val context: Context) : Closeable {
             connectTimeout = 15_000,
             socketTimeout = 180_000
         )
-        dadb = connection
+        backend = DadbBackend(connection)
+        val p = readProbe(host)
+        probe = p
+        return p
+    }
+
+    /**
+     * Подключение по Wireless debugging: host и port нашёл [WirelessAdb.discover].
+     * Работает там, где обычный порт 5555 закрыт (Google TV).
+     */
+    fun connectWireless(host: String, port: Int): Probe {
+        close()
+        val manager = WirelessAdb(context)
+        if (!manager.connectTo(host, port)) {
+            manager.close()
+            throw IllegalStateException(
+                "TV не принял подключение по отладке по Wi-Fi. Проверьте, что на нём включена " +
+                    "«Отладка по Wi-Fi» и экран сопряжения открыт, когда вводите код."
+            )
+        }
+        backend = WirelessBackend(manager)
         val p = readProbe(host)
         probe = p
         return p
@@ -63,8 +84,8 @@ class TvClient(private val context: Context) : Closeable {
     }
 
     fun shell(command: String): String {
-        val d = dadb ?: throw IllegalStateException("Нет подключения к TV")
-        return d.shell(command).allOutput
+        val b = backend ?: throw IllegalStateException("Нет подключения к TV")
+        return b.shell(command)
     }
 
     fun packageSets(): PackageSets {
@@ -139,11 +160,8 @@ class TvClient(private val context: Context) : Closeable {
     }
 
     fun installApk(file: File): String {
-        val d = dadb ?: throw IllegalStateException("Нет подключения к TV")
-        return when (val result = d.install(file, "-r")) {
-            is InstallResult.Success -> "ok"
-            is InstallResult.Failure -> throw IllegalStateException(result.reason ?: "Установка не удалась")
-        }
+        val b = backend ?: throw IllegalStateException("Нет подключения к TV")
+        return b.install(file)
     }
 
     fun versionOf(pkg: String): String? {
@@ -234,10 +252,10 @@ class TvClient(private val context: Context) : Closeable {
 
     override fun close() {
         try {
-            dadb?.close()
+            backend?.close()
         } catch (_: Throwable) {
         }
-        dadb = null
+        backend = null
     }
 
     private fun validatePackage(pkg: String) {
@@ -275,5 +293,58 @@ class TvClient(private val context: Context) : Closeable {
             "com.philips.tvlauncher",
             "com.sony.dtv.launcher"
         )
+    }
+}
+
+/** Как именно приложение разговаривает с ADB: обычный TCP или Wireless debugging по TLS. */
+private interface AdbBackend : Closeable {
+    fun shell(command: String): String
+    fun install(file: File): String
+}
+
+private class DadbBackend(private val dadb: Dadb) : AdbBackend {
+
+    override fun shell(command: String): String = dadb.shell(command).allOutput
+
+    override fun install(file: File): String = when (val result = dadb.install(file, "-r")) {
+        is InstallResult.Success -> "ok"
+        is InstallResult.Failure -> throw IllegalStateException(result.reason ?: "Установка не удалась")
+    }
+
+    override fun close() = dadb.close()
+}
+
+private class WirelessBackend(private val manager: AbsAdbConnectionManager) : AdbBackend {
+
+    override fun shell(command: String): String =
+        manager.openStream("shell:$command").use { stream ->
+            stream.openInputStream().use { input ->
+                String(input.readBytes(), Charsets.UTF_8)
+            }
+        }
+
+    /**
+     * `cmd package install -S` читает APK из stdin. Поток ADB закрывать нельзя —
+     * сначала отдаём файл, потом читаем ответ команды.
+     */
+    override fun install(file: File): String =
+        manager.openStream("exec:cmd package install -r -S ${file.length()}").use { stream ->
+            val output = stream.openOutputStream()
+            file.inputStream().use { input -> input.copyTo(output, 64 * 1024) }
+            output.flush()
+            val text = stream.openInputStream().use { input ->
+                String(input.readBytes(), Charsets.UTF_8)
+            }
+            if (!text.contains("Success", ignoreCase = true)) {
+                throw IllegalStateException(text.trim().ifBlank { "Установка не удалась" }.take(200))
+            }
+            "ok"
+        }
+
+    override fun close() {
+        try {
+            manager.disconnect()
+        } catch (_: Throwable) {
+        }
     }
 }

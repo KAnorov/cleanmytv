@@ -30,17 +30,17 @@ jobs:
       - name: Assemble debug APK
         run: gradle -p android assembleDebug --no-daemon --stacktrace
       - name: Name the APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk CleanMyTV-android-0.3.3.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk CleanMyTV-android-0.4.0.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: CleanMyTV-android
-          path: CleanMyTV-android-0.3.3.apk
+          path: CleanMyTV-android-0.4.0.apk
           if-no-files-found: error
       - name: Release
         if: startsWith(github.ref, 'refs/tags/android-')
         uses: softprops/action-gh-release@v2
         with:
-          files: CleanMyTV-android-0.3.3.apk
+          files: CleanMyTV-android-0.4.0.apk
           name: CleanMyTV для Android
           body: |
             Android-приложение CleanMyTV.
@@ -49,7 +49,9 @@ jobs:
             - Очистка по встроенным upstream-спискам с точкой восстановления.
             - Автопоиск TV в локальной сети: рядом с адресом показываются имя и модель устройства.
             - Точка восстановления переезжает вместе с TV при смене IP, «Восстановить» возвращает и настройки TV.
-            - Шаг «Завершение»: напоминание выключить отладку и проверка, что порт 5555 закрыт.
+            - Шаг «Завершение»: напоминание выключить отладку и проверка, что порт 5555 закрыт, плюс подсказка про USB-порты.
+            - Отладка по Wi-Fi (Wireless debugging): сопряжение по коду для Google TV, где порт 5555 закрыт.
+            - Тёмная тема по настройке телефона и порядок приложений в доке (стрелки вверх/вниз).
             - Экран «Что отключено», возврат одного пакета и повторное отключение «хвостов» после прошивки.
             - Экспорт скрипта отката .sh/.ps1 для запуска с компьютера.
             - Настройки TV: Private DNS с блокировкой рекламы и скорость анимаций.
@@ -59,7 +61,7 @@ jobs:
             - Список «Что не трогаем» и запасной набор для моделей, которых нет ни в одном списке.
             - Отчёт о телевизоре для добавления модели в список очистки.
             - Новый интерфейс с нижней навигацией.
-            - Обновление из приложения: «Проверить обновления» → «Обновить до 0.3.3», APK скачивается
+            - Обновление из приложения: «Проверить обновления» → «Обновить до 0.4.0», APK скачивается
               с GitHub и ставится поверх текущей версии.
 
             Установите APK на телефон (Android 10+), разрешив установку из неизвестных источников.

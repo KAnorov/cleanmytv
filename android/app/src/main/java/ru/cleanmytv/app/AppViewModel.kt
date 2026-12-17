@@ -50,6 +50,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var checkingPort by mutableStateOf(false)
         private set
 
+    var wirelessSearching by mutableStateOf(false)
+        private set
+    var wirelessPairing by mutableStateOf<WirelessAdb.Discovered?>(null)
+        private set
+
     var disabledState by mutableStateOf<DisabledState?>(null)
         private set
     var tvSettings by mutableStateOf<TvSettingsState?>(null)
@@ -108,13 +113,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val client = withContext(Dispatchers.IO) {
                     TvClient(getApplication()).also { it.connect(address) }
                 }
-                tv?.close()
-                tv = client
-                probe = client.probe
-                prefs.edit().putString("host", address).apply()
-                stopScan()
-                screen = Screen.Clean
-                loadPlan()
+                adopt(client, address)
             } catch (e: Throwable) {
                 error = friendly(e)
                 withContext(Dispatchers.IO) { runCatching { tv?.close() } }
@@ -293,6 +292,118 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 checkingPort = false
             }
+        }
+    }
+
+    // ---- отладка по Wi-Fi (Wireless debugging) ----
+
+    /** Ищет экран сопряжения Google TV в локальной сети. */
+    fun searchWirelessPairing() {
+        if (wirelessSearching) return
+        wirelessSearching = true
+        error = null
+        viewModelScope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) {
+                    WirelessAdb.discover(getApplication(), WirelessAdb.PAIRING_SERVICE, 20_000)
+                }
+                wirelessPairing = found
+                if (found == null) {
+                    error = "Сервис сопряжения не найден. На TV откройте «Отладка по Wi-Fi» → " +
+                        "«Сопряжение по коду» и нажмите «Искать снова»."
+                }
+            } catch (e: Throwable) {
+                error = friendly(e)
+            } finally {
+                wirelessSearching = false
+            }
+        }
+    }
+
+    /** Сопряжение по шестизначному коду, затем обычное подключение по найденному порту. */
+    fun pairWireless(code: String) {
+        val target = wirelessPairing
+        if (target == null) {
+            error = "Сначала найдите сервис сопряжения: откройте на TV экран с кодом и нажмите «Искать»."
+            return
+        }
+        val digits = code.filter { it.isDigit() }
+        if (digits.length != 6) {
+            error = "Код сопряжения — шесть цифр с экрана телевизора."
+            return
+        }
+        if (busy) return
+        busy = true
+        error = null
+        message = null
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    WirelessAdb.pairOnce(getApplication(), target.host, target.port, digits)
+                }
+                val endpoint = withContext(Dispatchers.IO) {
+                    WirelessAdb.discover(getApplication(), WirelessAdb.CONNECT_SERVICE, 15_000)
+                } ?: throw IllegalStateException(
+                    "Код принят, но TV не объявил порт подключения. Закройте и снова откройте " +
+                        "«Отладка по Wi-Fi» на телевизоре и нажмите «Подключиться по Wi-Fi»."
+                )
+                val client = withContext(Dispatchers.IO) {
+                    TvClient(getApplication()).also { it.connectWireless(endpoint.host, endpoint.port) }
+                }
+                adopt(client, endpoint.host)
+            } catch (e: Throwable) {
+                error = friendlyWireless(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** Подключение без кода: ключ уже сопряжён раньше. */
+    fun connectWireless() {
+        if (busy) return
+        busy = true
+        error = null
+        message = null
+        viewModelScope.launch {
+            try {
+                val endpoint = withContext(Dispatchers.IO) {
+                    WirelessAdb.discover(getApplication(), WirelessAdb.CONNECT_SERVICE, 12_000)
+                } ?: throw IllegalStateException(
+                    "Не нашёл телевизор с отладкой по Wi-Fi. Включите её на TV и повторите."
+                )
+                val client = withContext(Dispatchers.IO) {
+                    TvClient(getApplication()).also { it.connectWireless(endpoint.host, endpoint.port) }
+                }
+                adopt(client, endpoint.host)
+            } catch (e: Throwable) {
+                error = friendlyWireless(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private fun adopt(client: TvClient, address: String) {
+        tv?.close()
+        tv = client
+        probe = client.probe
+        host = address
+        prefs.edit().putString("host", address).apply()
+        stopScan()
+        screen = Screen.Clean
+        loadPlan()
+    }
+
+    private fun friendlyWireless(e: Throwable): String {
+        val text = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+        val lower = text.lowercase()
+        return when {
+            lower.contains("pair") ->
+                "$text\n\nПроверьте код и что экран сопряжения на TV не закрылся — после этого введите код ещё раз."
+            lower.contains("timeout") || lower.contains("timed out") ->
+                "$text\n\nTV должен быть в той же Wi-Fi сети, а «Отладка по Wi-Fi» включена."
+            else -> friendly(e)
         }
     }
 

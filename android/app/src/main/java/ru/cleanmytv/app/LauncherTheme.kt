@@ -53,6 +53,19 @@ data class LauncherView(
     }
 
     fun withDock(pkg: String): LauncherView = copy(dock = (listOf(pkg) + dock).distinct())
+
+    /** Порядок в доке: первый элемент — крайняя левая плитка. */
+    fun moveDock(from: Int, to: Int): LauncherView {
+        if (from !in dock.indices || to !in dock.indices || from == to) return this
+        val next = dock.toMutableList()
+        val item = next.removeAt(from)
+        next.add(to, item)
+        return copy(dock = next)
+    }
+
+    fun addToDock(pkg: String): LauncherView = copy(dock = (dock + pkg).distinct())
+
+    fun removeFromDock(pkg: String): LauncherView = copy(dock = dock - pkg)
 }
 
 class LauncherTheme(private val tv: TvClient, private val context: Context) {

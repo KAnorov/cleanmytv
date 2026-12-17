@@ -12,8 +12,8 @@ android {
         applicationId = "ru.cleanmytv.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.3.3"
+        versionCode = 8
+        versionName = "0.4.0"
     }
 
     signingConfigs {
@@ -76,6 +76,12 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
 
     implementation("dev.mobile:dadb:2.0.0")
+
+    // Wireless debugging (Отладка по Wi-Fi): pairing and TLS without adb on the computer.
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
+    // Тот же BouncyCastle, что тянет libadb: без дублей классов при сборке APK.
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
